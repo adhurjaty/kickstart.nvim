@@ -210,8 +210,6 @@ return {
         settings = {},
       },
 
-      solargraph = {},
-
       roc_ls = {},
 
       -- jdtls = {},
@@ -250,6 +248,7 @@ return {
     local ensure_installed = vim.tbl_keys(servers or {})
     vim.list_extend(ensure_installed, {
       'stylua', -- Used to format Lua code
+      'svelte',
       'java-debug-adapter',
       'java-test',
     })
@@ -271,5 +270,23 @@ return {
         jdtls = function() end,
       },
     }
+
+    vim.lsp.config('denols', {
+      workspace_required = true,
+      root_markers = { 'deno.nvim' },
+    })
+
+    -- Swift / iOS: sourcekit-lsp ships with Xcode (not Mason), so it's enabled directly
+    -- instead of going through `servers` above. For .xcodeproj-based iOS apps, run
+    -- `xcode-build-server config -project <App>.xcodeproj -scheme <App>` in the project root
+    -- (and build once) so sourcekit-lsp picks up the iOS SDK and build settings.
+    vim.lsp.config('sourcekit', {
+      capabilities = vim.tbl_deep_extend('force', {}, capabilities, {
+        workspace = { didChangeWatchedFiles = { dynamicRegistration = true } },
+      }),
+      -- Default also claims c/cpp; leave those to clangd if it's ever enabled.
+      filetypes = { 'swift', 'objc', 'objcpp' },
+    })
+    vim.lsp.enable 'sourcekit'
   end,
 }
