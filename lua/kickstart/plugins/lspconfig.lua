@@ -205,9 +205,22 @@ return {
       --
       -- But for many setups, the LSP (`ts_ls`) will work just fine
       ts_ls = {
-        root_dir = require("lspconfig").util.root_pattern({ "package.json", "tsconfig.json" }),
-        workspace_required = true,
+        -- Only start inside a JS/TS project (vim.lsp.config root_dir signature).
+        root_dir = function(bufnr, on_dir)
+          local root = vim.fs.root(bufnr, { 'package.json', 'tsconfig.json' })
+          if root then
+            on_dir(root)
+          end
+        end,
         settings = {},
+      },
+
+      -- Run ruby-lsp through the asdf shim, not Mason's copy: Mason's is pinned to
+      -- the Ruby it was installed with, so it bundles gems into the wrong Ruby and
+      -- ruby-lsp-rails can't boot the app. Needs `gem install ruby-lsp ruby-lsp-rails`
+      -- in each Ruby version a project uses.
+      ruby_lsp = {
+        cmd = { vim.fn.expand '~/.asdf/shims/ruby-lsp' },
       },
 
       roc_ls = {},
@@ -254,20 +267,21 @@ return {
     })
     require('mason-tool-installer').setup { ensure_installed = ensure_installed }
 
+    -- mason-lspconfig v2 ignores `handlers` and enables every Mason-installed
+    -- server itself, so overrides must be registered with vim.lsp.config, which
+    -- merges them over nvim-lspconfig's defaults.
+    vim.lsp.config('*', { capabilities = capabilities })
+    for server_name, server in pairs(servers) do
+      vim.lsp.config(server_name, server)
+    end
+
     require('mason-lspconfig').setup {
       ensure_installed = {}, -- explicitly set to an empty table (Kickstart populates installs via mason-tool-installer)
-      automatic_installation = false,
-      handlers = {
-        function(server_name)
-          local server = servers[server_name] or {}
-          -- This handles overriding only values explicitly passed
-          -- by the server configuration above. Useful when disabling
-          -- certain features of an LSP (for example, turning off formatting for ts_ls)
-          server.capabilities = vim.tbl_deep_extend('force', {}, capabilities, server.capabilities or {})
-          require('lspconfig')[server_name].setup(server)
-        end,
-        -- jdtls is managed by nvim-jdtls via ftplugin/java.lua, not lspconfig
-        jdtls = function() end,
+      automatic_enable = {
+        -- jdtls is managed by nvim-jdtls via ftplugin/java.lua, not lspconfig.
+        -- rubocop: ruby-lsp's RuboCop add-on covers it, and only when the project
+        -- bundles RuboCop; the standalone server lints every Ruby project.
+        exclude = { 'jdtls', 'rubocop' },
       },
     }
 
